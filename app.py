@@ -4,6 +4,7 @@ from ingest.splitter import split_docs
 from retrieval.store import build_store, load_store
 from chains.qa import ask
 from git import GitCommandError
+from groq import APIError, RateLimitError
 
 st.title("Codebase QA")
 
@@ -37,7 +38,14 @@ if "repo" in st.session_state:
     question = st.chat_input("Ask about the code")
     if question:
         st.chat_message("user").write(question)
-        answer, sources = ask(load_store(st.session_state.repo), question)
-        full = answer + "\n\n**Sources:** " + ", ".join(sources)
-        st.chat_message("assistant").write(full)
-        st.session_state.history += [("user", question), ("assistant", full)]
+        try:
+            with st.spinner("Thinking..."):
+                answer, sources = ask(load_store(st.session_state.repo), question)
+        except RateLimitError:
+            st.error("Groq rate limit reached. Wait a minute and try again.")
+        except APIError:
+            st.error("Could not reach the LLM. Check your API key and model name.")
+        else:
+            full = answer + "\n\n**Sources:** " + ", ".join(sources)
+            st.chat_message("assistant").write(full)
+            st.session_state.history += [("user", question), ("assistant", full)]
