@@ -3,18 +3,29 @@ from ingest.loader import clone_repo, load_files
 from ingest.splitter import split_docs
 from retrieval.store import build_store, load_store
 from chains.qa import ask
+from git import GitCommandError
 
 st.title("Codebase QA")
 
 url = st.text_input("GitHub repo URL")
 
 if st.button("Index repo") and url:
-    with st.spinner("Indexing... this can take a few minutes"):
-        name, path = clone_repo(url)
-        chunks = split_docs(load_files(path))
-        build_store(chunks, name)
-        st.session_state.repo = name
-    st.success(f"Indexed {name}: {len(chunks)} chunks")
+    try:
+        with st.spinner("Indexing... this can take a few minutes"):
+            name, path = clone_repo(url)
+            docs = load_files(path)
+            if docs:
+                chunks = split_docs(docs)
+                build_store(chunks, name)
+                st.session_state.repo = name
+        if docs:
+            st.success(f"Indexed {name}: {len(chunks)} chunks")
+        else:
+            st.error("No code files found in this repo.")
+    except ValueError as e:
+        st.error(str(e))
+    except GitCommandError:
+        st.error("Could not clone the repo. Check the URL, and make sure it is public.")
 
 if "history" not in st.session_state:
     st.session_state.history = []
